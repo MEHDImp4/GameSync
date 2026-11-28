@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administration · GameSync</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <main>
+    <header><h1>GameSync</h1><p>Administration du serveur</p></header>
+    <section>
+      <h2>Appairage</h2>
+      <label for="role">Droits du nouvel appareil</label>
+      <select id="role">
+        <option value="standard">Standard</option>
+        <option value="admin">Administrateur</option>
+      </select>
+      <button id="generate">Générer un code</button>
+      <div id="invitation" hidden>
+        <label for="code">Code à coller dans GameSync</label>
+        <input id="code" readonly spellcheck="false">
+        <button class="secondary" id="copy">Copier</button>
+        <p>Le code expire après 10 minutes et fonctionne une seule fois.</p>
+      </div>
+    </section>
+    <section>
+      <div class="heading"><h2>Appareils</h2><button class="secondary" id="refresh">Actualiser</button></div>
+      <p id="empty" hidden>Aucun appareil appairé.</p>
+      <ul id="devices"></ul>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

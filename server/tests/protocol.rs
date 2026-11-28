@@ -921,3 +921,138 @@ fn remote_cleartext_addresses_are_rejected() {
     assert!(Api::new("http://192.0.2.1:8787").is_err());
     assert!(Api::new("https://server.example.test").is_ok());
 }
+
+#[tokio::test]
+async fn web_admin_is_separate_and_bootstraps_pairing() {
+    use reqwest::{Method, StatusCode};
+    use serde_json::{Value, json};
+
+    let directory = tempfile::tempdir().unwrap();
+    let sync = TcpListener::bind("127.0.0.1:0").unwrap();
+    let admin = TcpListener::bind("127.0.0.1:0").unwrap();
+    let sync_addr = sync.local_addr().unwrap();
+    let admin_addr = admin.local_addr().unwrap();
+    drop((sync, admin));
+
+    let _server = Server(
+        Command::new(env!("CARGO_BIN_EXE_gamesync-server"))
+            .env("GAMESYNC_DATA", directory.path())
+            .env("GAMESYNC_BIND", "127.0.0.1")
+            .env("GAMESYNC_PORT", sync_addr.port().to_string())
+            .env("GAMESYNC_ADMIN_ADDR", admin_addr.to_string())
+            .spawn()
+            .unwrap(),
+    );
+    let sync_url = format!("http://{sync_addr}");
+    let admin_url = format!("http://{admin_addr}");
+    let client = reqwest::Client::new();
+    for _ in 0..50 {
+        if client
+            .get(format!("{sync_url}/healthz"))
+            .send()
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let send = |method, path: &str| client.request(method, format!("{admin_url}{path}"));
+    let devices = "/admin/api/devices";
+    let invitations = "/admin/api/invitations";
+
+    for path in ["/admin", devices, invitations] {
+        let response = client
+            .get(format!("{sync_url}{path}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    for path in ["/admin/", "/admin/admin.js", "/admin/admin.css"] {
+        let response = send(Method::GET, path).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.headers().contains_key("content-security-policy"));
+    }
+    let response = send(Method::GET, devices)
+        .header("host", "example.test")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let invitation = || send(Method::POST, invitations).json(&json!({"administrator": true}));
+    let response = invitation().send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let response = invitation()
+        .header("x-gamesync-admin", "1")
+        .header("origin", "http://example.test")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let api = Api::new(&sync_url).unwrap();
+    for administrator in [true, false] {
+        let response = send(Method::POST, invitations)
+            .json(&json!({ "administrator": administrator }))
+            .header("x-gamesync-admin", "1")
+            .header("origin", &admin_url)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        let invitation: Value = response.json().await.unwrap();
+        let code = invitation["code"].as_str().unwrap();
+        let credentials = api.pair(code, "PC de test").await.unwrap();
+        assert!(api.pair(code, "Replay").await.is_err());
+        let inventory: Vec<Value> = send(Method::GET, devices)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let id = credentials.device.to_string();
+        assert!(inventory.iter().any(|device| {
+            device["id"] == id
+                && device["administrator"] == administrator
+                && device["revoked"] == false
+                && device["last_seen"].is_number()
+        }));
+
+        let target = format!("{devices}/{id}");
+        let response = send(Method::DELETE, &target).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let response = send(Method::DELETE, &target)
+            .header("x-gamesync-admin", "1")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = client
+            .get(format!("{sync_url}/v1/devices"))
+            .bearer_auth(&credentials.token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let inventory: Vec<Value> = send(Method::GET, devices)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(
+            inventory
+                .iter()
+                .any(|device| device["id"] == id && device["revoked"] == true)
+        );
+    }
+}

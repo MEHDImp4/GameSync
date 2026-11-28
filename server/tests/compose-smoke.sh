@@ -3,6 +3,7 @@
 set -euo pipefail
 project="gamesync-smoke-$$"
 appdata=$(mktemp -d)
+export GAMESYNC_ADMIN_PORT="${GAMESYNC_ADMIN_PORT:-18788}"
 export GAMESYNC_HOST_PORT="${GAMESYNC_HOST_PORT:-18787}"
 compose=(docker compose -p "$project" -f docker/compose.yaml)
 trap '"${compose[@]}" down -v; sudo rm -rf -- "$appdata"' EXIT
@@ -24,7 +25,13 @@ test "$(cat "$appdata/existing")" = 'existing data'
 rm "$appdata/existing"
 "${test_container[@]}" invite --admin > /dev/null
 test -n "$(sudo ls -A "$appdata")"
-invite=$("${compose[@]}" exec -T gamesync gamesync-server invite --admin)
+admin_url="http://127.0.0.1:$GAMESYNC_ADMIN_PORT/admin"
+test "$("${compose[@]}" port gamesync 8788)" = "127.0.0.1:$GAMESYNC_ADMIN_PORT"
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/admin")" = 404
+curl -fsS "$admin_url" -o /dev/null
+invite=$(curl -fsS "$admin_url/api/invitations" \
+  -H 'X-GameSync-Admin: 1' -H 'Content-Type: application/json' --data '{"administrator":true}' |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])')
 credentials=$(curl -fsS "$url/v1/pair" -H 'Content-Type: application/json' \
   --data "{\"code\":\"$invite\",\"name\":\"Compose smoke test\"}")
 token=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' <<< "$credentials")

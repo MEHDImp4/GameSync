@@ -11,23 +11,29 @@ Sur l’hôte, choisir un dossier appdata dédié sur un système de fichiers lo
 
 ### Installation depuis Community Apps
 
-Le modèle Community Apps utilise l'image x86-64 `ghcr.io/mehdimp4/gamesync-server:latest` et ne fournit pas d'interface Web : l'administration des jeux se fait depuis le client desktop. Dans **Apps**, rechercher GameSync, choisir **Install** et conserver les valeurs proposées pour une première installation. Le dossier appdata doit être dédié à GameSync et vide au départ.
+Le modèle Community Apps utilise l’image x86-64 `ghcr.io/mehdimp4/gamesync-server:latest`. Dans **Apps**, rechercher GameSync et choisir **Install**. Le dossier appdata doit être dédié à GameSync et vide au départ.
 
-Le port du modèle est accessible sur le réseau de l'hôte : limiter son accès à un réseau de confiance. L'API du serveur est en HTTP ; utiliser un proxy HTTPS ou Tailscale Serve pour les clients et ne pas exposer directement le port sur Internet. Consulter les instructions de votre proxy pour son adresse amont.
+Le modèle publie le port d’administration 8788 sur la boucle locale de l’hôte Unraid. Sur une installation existante, mettre à jour l’image GameSync depuis **Docker**, puis ouvrir **Edit** et activer **Advanced View**. Si elles manquent, ajouter la variable `GAMESYNC_ADMIN_ADDR=0.0.0.0:8788` et ajouter `--publish 127.0.0.1:8788:8788` à **Extra Parameters**. Appliquer avec le même dossier appdata pour conserver les appareils et les sauvegardes.
 
-Créer le premier code d'appairage dans le terminal Unraid (adapter `GameSync` si le conteneur a été renommé) :
+Depuis ton PC, ouvrir un tunnel avec le compte SSH habituel d’Unraid et laisser la commande tourner pendant l’utilisation de la page.
 
 ```sh
-docker exec GameSync gamesync-server invite --admin
+ssh -N -L 127.0.0.1:8788:127.0.0.1:8788 root@IP_UNRAID
 ```
 
-Saisir ce code et l'adresse HTTPS du serveur dans le client desktop. Suivre ensuite la [recette](validation.md) avec des sauvegardes fictives. La validation sur un hôte Unraid reste à effectuer.
+Ouvrir [l’administration locale](http://127.0.0.1:8788/admin) dans le navigateur. La page s’ouvre sans connexion GameSync. Générer un code **Administrateur** pour le premier PC, puis des codes **Standard** pour les autres. Dans GameSync desktop, utiliser le code généré et l’adresse HTTPS habituelle du serveur de synchronisation.
+
+La page affiche le rôle, l’état et la dernière activité des appareils. **Révoquer** coupe l’accès d’un appareil au serveur. Pour le reconnecter, il faut l’appairer avec un nouveau code. Les invitations expirent après dix minutes et sont utilisables une seule fois.
+
+Réserver le port d’administration à la boucle locale de l’hôte et aux administrateurs SSH. Le réseau Docker du conteneur doit rester réservé à des services de confiance. Le port de synchronisation reste distinct et peut être desservi par un proxy HTTPS ou Tailscale Serve. Suivre la [recette](validation.md) avec des sauvegardes fictives.
 
 ### Installation avec Docker Compose
 
 ```sh
 docker compose -f docker/compose.yaml -f docker/compose.unraid.yaml up -d --build
 ```
+
+Compose publie aussi l’administration sur la boucle locale au port 8788. Accéder à la page depuis l’hôte ou utiliser le tunnel SSH ci-dessus. Pour un serveur démarré hors Docker, définir `GAMESYNC_ADMIN_ADDR=127.0.0.1:8788` pour activer la page.
 
 Pour utiliser l'image préconstruite sur un hôte Unraid x86-64, télécharger l'artefact `gamesync-server-linux-amd64` d'une exécution réussie du workflow **Publish server image**, puis extraire l'archive de l'artefact GitHub. Depuis le dossier contenant les deux fichiers obtenus :
 

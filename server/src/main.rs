@@ -1,3 +1,4 @@
+mod admin;
 mod devices;
 mod diagnostics;
 mod limits;
@@ -531,6 +532,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     Revisions::open(server.data.join("metadata.sqlite"))?;
     ObjectStore::open(server.data.join("objects"))?;
+    let admin_listener = match std::env::var("GAMESYNC_ADMIN_ADDR") {
+        Ok(address) => {
+            let address = address.parse::<std::net::SocketAddr>()?;
+            Some(tokio::net::TcpListener::bind(address).await?)
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(error.into()),
+    };
     let cleanup_server = server.clone();
     let router = Router::new()
         .route("/v1/status", get(diagnostics::status))
@@ -583,7 +592,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             server.clone(),
             diagnostics::observe,
         ))
-        .with_state(server);
+        .with_state(server.clone());
     let port = std::env::var("GAMESYNC_PORT")
         .unwrap_or_else(|_| "8787".into())
         .parse::<u16>()?;
@@ -619,6 +628,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await;
         }
     });
-    axum::serve(listener, router).await?;
+    if let Some(admin_listener) = admin_listener {
+        eprintln!(
+            "GameSync administration listening on {}",
+            admin_listener.local_addr()?
+        );
+        tokio::try_join!(async { axum::serve(listener, router).await }, async {
+            axum::serve(admin_listener, admin::routes(server)).await
+        })?;
+    } else {
+        axum::serve(listener, router).await?;
+    }
     Ok(())
 }

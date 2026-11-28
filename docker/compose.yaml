@@ -7,9 +7,11 @@ services:
     restart: unless-stopped
     environment:
       GAMESYNC_KEEP_COUNT: ${GAMESYNC_KEEP_COUNT:-20}
+      GAMESYNC_ADMIN_ADDR: 0.0.0.0:8788
       GAMESYNC_KEEP_DAYS: ${GAMESYNC_KEEP_DAYS:-30}
     ports:
       - "127.0.0.1:${GAMESYNC_HOST_PORT:-8787}:8787"
+      - "127.0.0.1:${GAMESYNC_ADMIN_PORT:-8788}:8788"
     volumes:
       - type: volume
         source: gamesync-data

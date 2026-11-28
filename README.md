@@ -33,7 +33,7 @@ Vos machines peuvent utiliser des chemins différents : chaque appareil associe 
 
 ### 1. Préparez votre serveur
 
-Déployez le serveur avec Docker, puis créez un code d’appairage administrateur. Le [guide Docker et Unraid](docs/unraid.md) détaille les commandes, la persistance des données et l’accès HTTPS. Vous pouvez aussi suivre le [guide Android](docs/android.md) pour un serveur expérimental sous Termux.
+Déployez le serveur avec Docker, puis ouvrez la page locale `http://127.0.0.1:8788/admin` depuis l’hôte ou via un tunnel SSH. Cette page permet de générer le premier code d’appairage administrateur et de gérer vos appareils. Le [guide Docker et Unraid](docs/unraid.md) détaille les commandes, la persistance des données et l’accès HTTPS. Vous pouvez aussi suivre le [guide Android](docs/android.md) pour un serveur expérimental sous Termux.
 
 ### 2. Installez le client
 
