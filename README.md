@@ -26,7 +26,7 @@ Vos machines peuvent utiliser des chemins différents : chaque appareil associe 
 - **Votre progression à portée de main.** Synchronisez vos jeux manuellement ou activez le suivi en arrière-plan.
 - **Un historique pour revenir en arrière.** Consultez les révisions et republiez une ancienne version si nécessaire.
 - **Les conflits restent visibles.** Lorsque deux versions divergent, GameSync conserve une variante et vous laisse choisir comment résoudre le conflit.
-- **Moins de configuration.** Découvrez vos jeux Steam et, sous Windows, les installations Epic et GOG, ou analysez un dossier de jeux. Le catalogue Ludusavi est téléchargé automatiquement pour rechercher les dossiers de sauvegarde connus et les proposer dans le formulaire.
+- **Moins de configuration.** Découvrez vos jeux Steam et, sous Windows, les installations Epic et GOG, ou analysez un dossier de jeux. Le catalogue Ludusavi embarqué propose des dossiers de sauvegarde hors ligne. Dans l’assistant, **Utiliser ce dossier** ajoute le chemin au formulaire.
 - **Des transferts vérifiés.** Les fichiers sont contrôlés avec BLAKE3 et les transferts interrompus peuvent reprendre.
 
 ## 🚀 Bien démarrer
@@ -104,3 +104,5 @@ git push origin v1.2.3
 ## Licence
 
 GameSync est distribué sous [licence MIT](LICENSE).
+
+Le catalogue embarqué provient du [commit Ludusavi 4ada947](https://github.com/mtkennerly/ludusavi-manifest/blob/4ada947275ec896c5a15b141fd56843c713ad391/data/manifest.yaml) et est distribué avec sa [licence MIT](crates/gamesync-discovery/data/LICENSE-Ludusavi). Un manifeste personnalisé sélectionné dans le client est prioritaire, suivi du fichier ludusavi.yaml dans les données du client. Pour actualiser la copie embarquée, compresser le manifeste du commit choisi avec gzip -n, remplacer la copie dans crates/gamesync-discovery/data et mettre à jour la référence.

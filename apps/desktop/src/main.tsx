@@ -73,10 +73,12 @@ function App() {
   const [detected, setDetected] = useState<Installation[]>([]);
   const [suggestion, setSuggestion] = useState<Installation>();
   const [catalog, setCatalog] = useState("");
+  const scanGeneration = useRef(0);
   const [discovered, setDiscovered] = useState(false);
   const [remoteGames, setRemoteGames] = useState<RemoteGame[]>([]);
   const [linked, setLinked] = useState<RemoteGame>();
-  const [rootCount, setRootCount] = useState(1);
+  const [directories, setDirectories] = useState([""]);
+  const rootCount = directories.length;
   const [adding, setAdding] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
   const [advancedLink, setAdvancedLink] = useState(false);
@@ -108,10 +110,14 @@ function App() {
 
   useEffect(() => {
     refresh().catch((reason) => setError(String(reason)));
+    const initialScan = scanGeneration.current;
     invoke<Installation[]>("discover", { catalog: null }).then((items) => {
+      if (initialScan !== scanGeneration.current) return;
       setDetected(items);
       setDiscovered(true);
-    }).catch((reason) => setError(String(reason)));
+    }).catch((reason) => {
+      if (initialScan === scanGeneration.current) setError(String(reason));
+    });
     const subscription = listen<ActivityEvent>("gamesync-activity", ({ payload }) => {
       setActivity((items) => mergeActivity([payload], items));
     });
@@ -205,7 +211,7 @@ function App() {
 
   function openWizard(item?: Installation, remote?: RemoteGame) {
     setError(""); setMessage(""); setSuggestion(item); setLinked(remote);
-    setRootCount(item ? Math.max(1, Math.min(item.candidates.length, 16)) : 1);
+    setDirectories([""]);
     setWizardStep(0); setAdvancedLink(false); setAdding(true);
   }
 
@@ -225,9 +231,26 @@ function App() {
     try {
       const selected = await open({ directory, multiple: false });
       const field = wizardForm.current?.elements.namedItem(name);
-      if (selected && field instanceof HTMLInputElement) { field.value = selected; field.dispatchEvent(new Event("input", { bubbles: true })); }
+      if (selected && field instanceof HTMLInputElement) {
+        if (!linked && name.startsWith("directory-")) {
+          const index = Number(name.slice("directory-".length));
+          setDirectories((current) => current.map((value, position) => position === index ? selected : value));
+        } else {
+          field.value = selected;
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }
     } catch (reason) { setError(String(reason)); }
   }
+  function useDetectedDirectory(path: string) {
+    setDirectories((current) => {
+      if (current.some((value) => value.trim() === path)) return current;
+      const empty = current.findIndex((value) => !value.trim());
+      if (empty !== -1) return current.map((value, index) => index === empty ? path : value);
+      return current.length < 16 ? [...current, path] : current;
+    });
+  }
+
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -467,10 +490,21 @@ function App() {
                 {(linked?.roots ?? Array.from({ length: rootCount }, (_, index) => ({ id: String(index), label: index === 0 ? labels.saves : labels.folderNumber(index + 1) }))).map((root, index) => <fieldset className="root-form" key={root.id}>
                   {!linked && rootCount > 1 && <label>{labels.folderLabel}<input name={`label-${index}`} defaultValue={root.label} required /></label>}
                   {!linked && rootCount === 1 && <input type="hidden" name="label-0" value={root.label} />}
-                  <label>{linked ? root.label : labels.saveFolder}<span className="path-input"><input name={`directory-${index}`} list="save-candidates" defaultValue={linked ? "" : suggestion?.candidates[index] ?? ""} required /><button type="button" onClick={() => void choosePath(`directory-${index}`, true)} aria-label={labels.browseFolder}><FolderOpen size={18} aria-hidden="true" />{labels.browse}</button></span></label>
+                  <label>{linked ? root.label : labels.saveFolder}<span className="path-input"><input name={`directory-${index}`} value={linked ? undefined : directories[index]} onChange={linked ? undefined : (event) => {
+                    const directory = event.target.value;
+                    setDirectories((current) => current.map((value, position) => position === index ? directory : value));
+                  }} required /><button type="button" onClick={() => void choosePath(`directory-${index}`, true)} aria-label={labels.browseFolder}><FolderOpen size={18} aria-hidden="true" />{labels.browse}</button></span></label>
                 </fieldset>)}
-                <datalist id="save-candidates">{suggestion?.candidates.map((path) => <option value={path} key={path} />)}</datalist>
-                {!linked && <div className="wizard-folder-actions"><button type="button" disabled={busy || rootCount >= 16} onClick={() => setRootCount(rootCount + 1)}><Plus size={16} aria-hidden="true" />{labels.addFolder}</button>{rootCount > 1 && <button type="button" disabled={busy} onClick={() => setRootCount(rootCount - 1)}>{labels.removeFolder}</button>}</div>}
+                {suggestion && (suggestion.candidates.length ? <fieldset className="root-form">
+                  <legend>{labels.locationsToConfirm(suggestion.candidates.length)}</legend>
+                  {suggestion.candidates.map((path) => <div className="revision" key={path}>
+                    <span className="detected-save-path">{path}</span>
+                    <button type="button" disabled={busy || directories.some((value) => value.trim() === path) ||
+                      (rootCount >= 16 && directories.every((value) => value.trim()))}
+                      onClick={() => useDetectedDirectory(path)}>{labels.useSaveFolder}</button>
+                  </div>)}
+                </fieldset> : <p className="muted">{labels.saveFolderRequired}</p>)}
+                {!linked && <div className="wizard-folder-actions"><button type="button" disabled={busy || rootCount >= 16} onClick={() => setDirectories([...directories, ""])}><Plus size={16} aria-hidden="true" />{labels.addFolder}</button>{rootCount > 1 && <button type="button" disabled={busy} onClick={() => setDirectories(directories.slice(0, -1))}>{labels.removeFolder}</button>}</div>}
               </div>
               <div className="wizard-body" data-wizard-step="2" hidden={wizardStep !== 2}>
                 <div><h3>{labels.wizardExecutableTitle}</h3><p className="muted">{labels.wizardExecutableHelp}</p></div>
@@ -498,6 +532,7 @@ function App() {
           <section className="panel">
             <div className="section-header"><h2>{labels.installedGames}</h2>
               <button disabled={busy} onClick={() => void perform(async () => {
+                scanGeneration.current += 1;
                 setDetected(await invoke<Installation[]>("discover", { catalog: catalog.trim() || null }));
                 setDiscovered(true);
               })}>{labels.scanLibraries}</button>

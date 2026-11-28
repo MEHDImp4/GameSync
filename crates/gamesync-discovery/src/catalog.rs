@@ -3,7 +3,9 @@ use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     env,
+    io::Read,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 #[derive(Default, Deserialize)]
@@ -36,13 +38,47 @@ struct Constraint {
     store: Option<String>,
 }
 
+const MAX_CATALOG_SIZE: u64 = 32 * 1024 * 1024;
+type Catalog = BTreeMap<String, Game>;
+static EMBEDDED: OnceLock<Result<Catalog, String>> = OnceLock::new();
+
+fn parse(text: &str) -> Result<Catalog, String> {
+    serde_yaml::from_str(text).map_err(|error| error.to_string())
+}
+
+fn embedded() -> Result<Catalog, String> {
+    let bytes = include_bytes!("../data/ludusavi.yaml.gz");
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(&bytes[..])
+        .take(MAX_CATALOG_SIZE + 1)
+        .read_to_string(&mut text)
+        .map_err(|error| error.to_string())?;
+    if text.len() as u64 > MAX_CATALOG_SIZE {
+        return Err("Embedded Ludusavi manifest exceeds size limit".into());
+    }
+    parse(&text)
+}
+
 pub fn suggest(path: &Path, installations: &mut [Installation]) -> Result<(), String> {
-    let text = read_small(path, 32 * 1024 * 1024)
+    let text = read_small(path, MAX_CATALOG_SIZE)
         .map_err(|error| format!("{}: {error}", path.display()))?;
-    let games: BTreeMap<String, Game> =
-        serde_yaml::from_str(&text).map_err(|error| error.to_string())?;
+    let games = parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    suggest_from(&games, installations);
+    Ok(())
+}
+
+pub fn suggest_embedded(installations: &mut [Installation]) -> Result<(), String> {
+    let games = EMBEDDED
+        .get_or_init(embedded)
+        .as_ref()
+        .map_err(Clone::clone)?;
+    suggest_from(games, installations);
+    Ok(())
+}
+
+fn suggest_from(games: &Catalog, installations: &mut [Installation]) {
     let mut names = BTreeMap::<String, Option<&Game>>::new();
-    for (title, game) in &games {
+    for (title, game) in games {
         for name in std::iter::once(title).chain(game.install_dir.keys()) {
             let key = normalize_name(name);
             if key.is_empty() {
@@ -133,7 +169,6 @@ pub fn suggest(path: &Path, installations: &mut [Installation]) -> Result<(), St
         }
         installation.candidates = paths.into_iter().map(|(path, _)| path).collect();
     }
-    Ok(())
 }
 
 fn normalize_name(name: &str) -> String {

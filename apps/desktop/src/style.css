@@ -166,3 +166,8 @@ button:has(> svg) { display: inline-flex; align-items: center; justify-content: 
   .game-row:hover:not(:disabled) .game-icon { transform: scale(1.05); }
   .wizard-progress li, .wizard-progress li span { transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
 }
+
+.detected-save-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

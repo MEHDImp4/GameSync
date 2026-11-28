@@ -79,6 +79,29 @@ def client(base, name, mode, port, code=None):
         "device": name,
         "code": code,
     }
+    if mode == "seed":
+        steam_apps = instance / "data" / "Steam" / "steamapps"
+        game = steam_apps / "common" / "DiscoverySmoke"
+        for directory in ("save-one", "save-two"):
+            (game / directory).mkdir(parents=True)
+        (steam_apps / "appmanifest_866510.acf").write_text(
+            '"AppState" { "appid" "866510" "name" "DiscoverySmoke" "installdir" "DiscoverySmoke" }'
+        )
+        for app_id, title in ((101, "DiscoveryEmpty"), (102, "DiscoverySingle")):
+            (steam_apps / "common" / title / "save").mkdir(parents=True)
+            (steam_apps / f"appmanifest_{app_id}.acf").write_text(
+                f'"AppState" {{ "appid" "{app_id}" "name" "{title}" "installdir" "{title}" }}'
+            )
+        local_catalog = instance / "data" / "io.gamesync.desktop" / "ludusavi.yaml"
+        local_catalog.parent.mkdir(parents=True)
+        local_catalog.write_text(
+            'DiscoverySmoke:\n  steam: {id: 866510}\n  files:\n'
+            '    <base>/save-*: {tags: [save]}\n'
+            'DiscoverySingle:\n  files:\n    <base>/save: {tags: [save]}\n'
+        )
+        override = instance / "override.yaml"
+        override.write_text("{}")
+        input_data["discoveryOverride"] = str(override)
     environment = {
         **os.environ,
         "XDG_DATA_HOME": str(instance / "data"),

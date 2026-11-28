@@ -24,7 +24,9 @@ async (input) => {
   const field = (name, value) => {
     const element = document.querySelector(`input[name="${name}"]`);
     if (!element) throw new Error(`Missing field ${name}`);
-    element.value = value;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setValue.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
   };
 
   try {
@@ -78,6 +80,56 @@ async (input) => {
     await click("Bibliothèque");
     if (input.mode === "seed" || input.mode === "attach") {
       if (input.mode === "seed") {
+        const override = await invoke("discover", { catalog: input.discoveryOverride });
+        if (override.find((item) => item.title === "DiscoverySmoke")?.candidates.length !== 0) {
+          throw new Error("Explicit catalog should override the local catalog");
+        }
+        const configure = async (title) => {
+          const row = await waitFor(
+            () => [...document.querySelectorAll(".revision")].find((entry) => entry.textContent.includes(title) && findButton("Configurer", entry)),
+            title,
+          );
+          findButton("Configurer", row).click();
+          await waitFor(() => document.querySelector('input[name="title"]')?.value === title, title + " form");
+          await click("Continuer");
+        };
+        const closeWizard = () => document.querySelector('dialog button[aria-label="Annuler"]').click();
+        await configure("DiscoveryEmpty");
+        if (findButton("Utiliser ce dossier") || document.querySelector('input[name="directory-0"]').value) {
+          throw new Error("Expected an empty manual entry");
+        }
+        closeWizard();
+        await configure("DiscoverySingle");
+        await click("Utiliser ce dossier");
+        await waitFor(() => document.querySelector('input[name="directory-0"]')?.value.endsWith("/save"), "single suggestion");
+        closeWizard();
+        await configure("DiscoverySmoke");
+        const choices = await waitFor(
+          () => {
+            const items = buttons().filter((button) => button.textContent === "Utiliser ce dossier");
+            return items.length === 2 && items;
+          },
+          "two detected save directories",
+        );
+        choices[0].click();
+        await waitFor(() => choices[0].disabled, "duplicate suggestion disabled");
+        choices[1].click();
+        const second = await waitFor(() => document.querySelector('input[name="directory-1"]'), "second save directory");
+        if (!second.value.endsWith("save-two")) throw new Error("Second save suggestion was not added");
+        field("directory-0", input.directory);
+        await waitFor(() => !choices[0].disabled, "manual edit releases suggestion");
+        for (let index = 2; index < 16; index += 1) {
+          await click("Ajouter un dossier");
+          await waitFor(() => document.querySelector(`input[name="directory-${index}"]`), "added save field");
+          field(`directory-${index}`, input.directory);
+        }
+        await waitFor(() => choices[0].disabled && !findButton("Ajouter un dossier"), "sixteen filled folders cap");
+        field("directory-15", "");
+        await waitFor(() => !choices[0].disabled, "empty field at cap");
+        choices[0].click();
+        await waitFor(() => document.querySelector('input[name="directory-15"]').value.endsWith("save-one"), "suggestion reuses empty field at cap");
+        if ((await invoke("configuration")).games.length) throw new Error("Suggestions must not create a game");
+        closeWizard();
         await click("Ajouter un jeu");
         await waitFor(() => document.querySelector('input[name="title"]'), "manual game form");
         field("title", input.title);

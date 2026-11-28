@@ -24,6 +24,10 @@ pub struct Installation {
 }
 
 pub fn discover(catalog: Option<&Path>) -> Result<Vec<Installation>, String> {
+    complete_discovery(installed_games(), catalog)
+}
+
+fn installed_games() -> Vec<Installation> {
     let games = steam::find(&steam_roots());
     #[cfg(windows)]
     let games = {
@@ -31,9 +35,18 @@ pub fn discover(catalog: Option<&Path>) -> Result<Vec<Installation>, String> {
         games.extend(windows::find());
         games
     };
-    let mut games = games;
-    if let Some(catalog) = catalog {
-        catalog::suggest(catalog, &mut games)?;
+    games
+}
+
+fn complete_discovery(
+    mut games: Vec<Installation>,
+    catalog: Option<&Path>,
+) -> Result<Vec<Installation>, String> {
+    if !games.is_empty() || catalog.is_some() {
+        match catalog {
+            Some(path) => catalog::suggest(path, &mut games)?,
+            None => catalog::suggest_embedded(&mut games)?,
+        }
     }
     saves::suggest(&mut games);
     let mut games = deduplicate(games);
@@ -44,7 +57,7 @@ pub fn discover(catalog: Option<&Path>) -> Result<Vec<Installation>, String> {
 pub fn discover_folder(root: &Path, catalog: Option<&Path>) -> Result<Vec<Installation>, String> {
     let mut games = folder::find(root)?;
     // Preserve launcher IDs and canonical titles when a scanned installation is known.
-    let known = discover(None)?;
+    let known = deduplicate(installed_games());
     for game in &mut games {
         if let Some(metadata) = known
             .iter()
@@ -59,13 +72,7 @@ pub fn discover_folder(root: &Path, catalog: Option<&Path>) -> Result<Vec<Instal
             }
         }
     }
-    if let Some(catalog) = catalog {
-        catalog::suggest(catalog, &mut games)?;
-    }
-    saves::suggest(&mut games);
-    let mut games = deduplicate(games);
-    games.sort_by_cached_key(|game| game.title.to_lowercase());
-    Ok(games)
+    complete_discovery(games, catalog)
 }
 fn deduplicate(games: Vec<Installation>) -> Vec<Installation> {
     let mut result: Vec<Installation> = Vec::new();
@@ -141,6 +148,38 @@ fn read_small(path: &Path, limit: u64) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_catalog_resolves_proton_save_and_local_catalog_overrides_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let steam = temp.path().join("steamapps");
+        let install = steam.join("common/Anyway");
+        let saves =
+            steam.join("compatdata/866510/pfx/drive_c/users/steamuser/AppData/Local/anyway");
+        fs::create_dir_all(&install).unwrap();
+        fs::create_dir_all(&saves).unwrap();
+        fs::write(
+            steam.join("appmanifest_866510.acf"),
+            r#""AppState" { "appid" "866510" "name" "!Anyway!" "installdir" "Anyway" }"#,
+        )
+        .unwrap();
+
+        let games = steam::find(&[temp.path().to_owned()]);
+        let discovered = complete_discovery(games.clone(), None).unwrap();
+        assert_eq!(
+            discovered[0].candidates,
+            vec![saves.canonicalize().unwrap()]
+        );
+
+        let local = temp.path().join("ludusavi.yaml");
+        fs::write(&local, "{}").unwrap();
+        let discovered = complete_discovery(games.clone(), Some(&local)).unwrap();
+        assert!(discovered[0].candidates.is_empty());
+
+        fs::write(&local, "[").unwrap();
+        let error = complete_discovery(games, Some(&local)).unwrap_err();
+        assert!(error.contains("ludusavi.yaml"));
+    }
 
     #[test]
     fn duplicate_launcher_entries_merge_save_locations() {
