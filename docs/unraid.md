@@ -15,17 +15,20 @@ Le modèle Community Apps utilise l’image x86-64 `ghcr.io/mehdimp4/gamesync-se
 
 #### Accès direct par Docker → GameSync → WebUI
 
-L’image contient la page d’administration. Un conteneur existant conserve ses réglages lors d’une mise à jour de l’image. Dans **Docker → GameSync → Edit → Advanced View**, modifier ces réglages une seule fois, en remplaçant `192.168.1.50` par l’IP locale d’Unraid.
+Le template publie deux ports. **8787** reste le port de synchronisation et **8788** ouvre la page d’administration. Sur une installation neuve avec le template à jour, cliquer sur **Docker → GameSync → WebUI**. Unraid remplit automatiquement son adresse et le port WebUI publié. L’adresse directe est `http://IP_UNRAID:8788/admin`.
 
-- Ajouter ou conserver la variable `GAMESYNC_ADMIN_ADDR=0.0.0.0:8788` et remplir **WebUI LAN address**, ou ajouter la variable `GAMESYNC_ADMIN_LAN_HOST=192.168.1.50`.
-- Dans **Extra Parameters**, remplacer `--publish 127.0.0.1:8788:8788` par `--publish 192.168.1.50:8788:8788`. Garder les autres options.
-- Dans le champ **WebUI**, saisir `http://192.168.1.50:8788/admin`. Appliquer les réglages avec le même dossier appdata.
+Pour actualiser un conteneur existant, mettre d’abord son image à jour, puis ouvrir **Docker → GameSync → Edit → Advanced View**. Une mise à jour de l’image conserve les réglages Docker du conteneur. Pour reprendre ceux du nouveau template sans réinstallation :
 
-Depuis le réseau local, cliquer sur **Docker → GameSync → WebUI** ou ouvrir cette URL dans un navigateur. Tout appareil capable de joindre ce port peut administrer GameSync. Réserver ce mode à un réseau de confiance et laisser ce port hors des redirections Internet et du proxy de synchronisation.
+1. Retirer l’ancien `--publish 127.0.0.1:8788:8788` de **Extra Parameters** et garder les autres options.
+2. Ajouter un port TCP **WebUI** avec **Container Port** et **Host Port** à `8788`. Conserver le port de synchronisation `8787`.
+3. Ajouter ou corriger les variables `GAMESYNC_ADMIN_ADDR=0.0.0.0:8788` et `GAMESYNC_ADMIN_LAN_HOST=auto`.
+4. Renseigner **WebUI** avec `http://[IP]:[PORT:8788]/admin` et cliquer sur **Apply** en gardant le même dossier appdata.
+
+Tout appareil du réseau privé qui peut joindre le port WebUI peut administrer GameSync. Laisser ce port hors des redirections Internet et du proxy de synchronisation.
 
 #### Accès par tunnel SSH
 
-Avec les paramètres par défaut, le port d’administration 8788 est publié sur la boucle locale de l’hôte Unraid.
+Pour réserver l’administration à l’hôte Unraid, retirer le port WebUI du formulaire Docker, retirer la variable `GAMESYNC_ADMIN_LAN_HOST` et publier `--publish 127.0.0.1:8788:8788` dans **Extra Parameters**. Avec Docker Compose, cette publication locale est déjà la configuration par défaut.
 
 Depuis ton PC, ouvrir un tunnel avec le compte SSH habituel d’Unraid et laisser la commande tourner pendant l’utilisation de la page.
 

@@ -940,7 +940,7 @@ async fn web_admin_is_separate_and_bootstraps_pairing() {
             .env("GAMESYNC_BIND", "127.0.0.1")
             .env("GAMESYNC_PORT", sync_addr.port().to_string())
             .env("GAMESYNC_ADMIN_ADDR", admin_addr.to_string())
-            .env("GAMESYNC_ADMIN_LAN_HOST", "192.168.1.50")
+            .env("GAMESYNC_ADMIN_LAN_HOST", "auto")
             .spawn()
             .unwrap(),
     );
@@ -990,7 +990,7 @@ async fn web_admin_is_separate_and_bootstraps_pairing() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let response = send(Method::GET, "/admin")
-        .header("host", "192.168.1.51")
+        .header("host", "203.0.113.51")
         .send()
         .await
         .unwrap();

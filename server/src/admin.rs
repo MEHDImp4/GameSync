@@ -1,32 +1,42 @@
 use super::{Device, Devices, HttpResult, Invite, Shared, device_status, disk};
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Path, State},
     http::{HeaderValue, Method, StatusCode, header, uri::Authority},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
 use serde::Deserialize;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use uuid::Uuid;
 
-pub fn lan_host() -> Result<Option<Ipv4Addr>, &'static str> {
+#[derive(Clone, Copy)]
+pub enum Access {
+    Local,
+    Host(Ipv4Addr),
+    PrivateNetwork,
+}
+
+pub fn access() -> Result<Access, &'static str> {
     let value = match std::env::var("GAMESYNC_ADMIN_LAN_HOST") {
-        Ok(value) if value.is_empty() => return Ok(None),
+        Ok(value) if value.is_empty() => return Ok(Access::Local),
         Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => return Ok(None),
+        Err(std::env::VarError::NotPresent) => return Ok(Access::Local),
         Err(_) => return Err("GAMESYNC_ADMIN_LAN_HOST must be valid text"),
     };
+    if value == "auto" {
+        return Ok(Access::PrivateNetwork);
+    }
     let ip = value
         .parse::<Ipv4Addr>()
         .ok()
         .filter(Ipv4Addr::is_private)
-        .ok_or("GAMESYNC_ADMIN_LAN_HOST must be a private IPv4 address")?;
-    Ok(Some(ip))
+        .ok_or("GAMESYNC_ADMIN_LAN_HOST must be auto or a private IPv4 address")?;
+    Ok(Access::Host(ip))
 }
 
-pub fn routes(server: Shared, lan_host: Option<Ipv4Addr>) -> Router {
+pub fn routes(server: Shared, access: Access) -> Router {
     Router::new()
         .route("/", get(page))
         .route("/admin", get(page))
@@ -50,7 +60,7 @@ pub fn routes(server: Shared, lan_host: Option<Ipv4Addr>) -> Router {
             "/admin/api/invitations",
             post(invite).layer(DefaultBodyLimit::max(128)),
         )
-        .layer(middleware::from_fn_with_state(lan_host, allowed_browser))
+        .layer(middleware::from_fn_with_state(access, allowed_browser))
         .with_state(server)
 }
 
@@ -77,7 +87,8 @@ fn asset(content_type: &'static str, body: &'static str) -> impl IntoResponse {
 }
 
 async fn allowed_browser(
-    State(lan_host): State<Option<Ipv4Addr>>,
+    State(access): State<Access>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: axum::extract::Request,
     next: Next,
 ) -> Response {
@@ -89,10 +100,15 @@ async fn allowed_browser(
     let allowed_host = host.as_ref().is_some_and(|authority| {
         let hostname = authority.host();
         matches!(hostname, "localhost" | "127.0.0.1" | "[::1]")
-            || hostname
-                .parse::<Ipv4Addr>()
-                .is_ok_and(|ip| Some(ip) == lan_host)
+            || hostname.parse::<Ipv4Addr>().is_ok_and(|ip| match access {
+                Access::Local => false,
+                Access::Host(expected) => ip == expected,
+                Access::PrivateNetwork => ip.is_private(),
+            })
     });
+    let peer_ip = peer.ip().to_canonical();
+    let private_peer =
+        peer_ip.is_loopback() || matches!(peer_ip, IpAddr::V4(ip) if ip.is_private());
     // A foreign page cannot send the required header without a CORS preflight.
     // The Host check also blocks pages whose origin resolves to loopback later.
     let same_origin = match request.headers().get(header::ORIGIN) {
@@ -102,7 +118,8 @@ async fn allowed_browser(
         }
     };
     let safe_method = matches!(*request.method(), Method::GET | Method::HEAD);
-    if !allowed_host
+    if !private_peer
+        || !allowed_host
         || !same_origin
         || (!safe_method
             && request.headers().get("x-gamesync-admin") != Some(&HeaderValue::from_static("1")))

@@ -629,13 +629,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     if let Some(admin_listener) = admin_listener {
-        let admin_lan_host = admin::lan_host()?;
+        let admin_access = admin::access()?;
         eprintln!(
             "GameSync administration listening on {}",
             admin_listener.local_addr()?
         );
         tokio::try_join!(async { axum::serve(listener, router).await }, async {
-            axum::serve(admin_listener, admin::routes(server, admin_lan_host)).await
+            axum::serve(
+                admin_listener,
+                admin::routes(server, admin_access)
+                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
         })?;
     } else {
         axum::serve(listener, router).await?;
