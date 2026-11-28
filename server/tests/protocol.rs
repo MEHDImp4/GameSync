@@ -940,6 +940,7 @@ async fn web_admin_is_separate_and_bootstraps_pairing() {
             .env("GAMESYNC_BIND", "127.0.0.1")
             .env("GAMESYNC_PORT", sync_addr.port().to_string())
             .env("GAMESYNC_ADMIN_ADDR", admin_addr.to_string())
+            .env("GAMESYNC_ADMIN_LAN_HOST", "192.168.1.50")
             .spawn()
             .unwrap(),
     );
@@ -980,6 +981,20 @@ async fn web_admin_is_separate_and_bootstraps_pairing() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let lan_host = format!("192.168.1.50:{}", admin_addr.port());
+    let lan_origin = format!("http://{lan_host}");
+    let response = send(Method::GET, "/admin")
+        .header("host", &lan_host)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = send(Method::GET, "/admin")
+        .header("host", "192.168.1.51")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let invitation = || send(Method::POST, invitations).json(&json!({"administrator": true}));
     let response = invitation().send().await.unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -996,7 +1011,8 @@ async fn web_admin_is_separate_and_bootstraps_pairing() {
         let response = send(Method::POST, invitations)
             .json(&json!({ "administrator": administrator }))
             .header("x-gamesync-admin", "1")
-            .header("origin", &admin_url)
+            .header("host", &lan_host)
+            .header("origin", &lan_origin)
             .send()
             .await
             .unwrap()

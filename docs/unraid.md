@@ -13,7 +13,19 @@ Sur l’hôte, choisir un dossier appdata dédié sur un système de fichiers lo
 
 Le modèle Community Apps utilise l’image x86-64 `ghcr.io/mehdimp4/gamesync-server:latest`. Dans **Apps**, rechercher GameSync et choisir **Install**. Le dossier appdata doit être dédié à GameSync et vide au départ.
 
-Le modèle publie le port d’administration 8788 sur la boucle locale de l’hôte Unraid. Sur une installation existante, mettre à jour l’image GameSync depuis **Docker**, puis ouvrir **Edit** et activer **Advanced View**. Si elles manquent, ajouter la variable `GAMESYNC_ADMIN_ADDR=0.0.0.0:8788` et ajouter `--publish 127.0.0.1:8788:8788` à **Extra Parameters**. Appliquer avec le même dossier appdata pour conserver les appareils et les sauvegardes.
+#### Accès direct par Docker → GameSync → WebUI
+
+L’image contient la page d’administration. Un conteneur existant conserve ses réglages lors d’une mise à jour de l’image. Dans **Docker → GameSync → Edit → Advanced View**, modifier ces réglages une seule fois, en remplaçant `192.168.1.50` par l’IP locale d’Unraid.
+
+- Ajouter ou conserver la variable `GAMESYNC_ADMIN_ADDR=0.0.0.0:8788` et remplir **WebUI LAN address**, ou ajouter la variable `GAMESYNC_ADMIN_LAN_HOST=192.168.1.50`.
+- Dans **Extra Parameters**, remplacer `--publish 127.0.0.1:8788:8788` par `--publish 192.168.1.50:8788:8788`. Garder les autres options.
+- Dans le champ **WebUI**, saisir `http://192.168.1.50:8788/admin`. Appliquer les réglages avec le même dossier appdata.
+
+Depuis le réseau local, cliquer sur **Docker → GameSync → WebUI** ou ouvrir cette URL dans un navigateur. Tout appareil capable de joindre ce port peut administrer GameSync. Réserver ce mode à un réseau de confiance et laisser ce port hors des redirections Internet et du proxy de synchronisation.
+
+#### Accès par tunnel SSH
+
+Avec les paramètres par défaut, le port d’administration 8788 est publié sur la boucle locale de l’hôte Unraid.
 
 Depuis ton PC, ouvrir un tunnel avec le compte SSH habituel d’Unraid et laisser la commande tourner pendant l’utilisation de la page.
 
