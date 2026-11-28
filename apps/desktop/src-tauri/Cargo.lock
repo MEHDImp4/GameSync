@@ -1356,6 +1356,7 @@ dependencies = [
 name = "gamesync-discovery"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "flate2",
  "glob",
  "keyvalues-serde",

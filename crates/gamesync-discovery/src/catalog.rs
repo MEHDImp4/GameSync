@@ -259,7 +259,13 @@ fn add_rule(
     let Some((placeholder, suffix)) = template.split_once('/') else {
         return;
     };
-    let Some(base) = paths.get(placeholder).and_then(|path| path.to_str()) else {
+    let Some(base) = paths.get(placeholder) else {
+        return;
+    };
+    // Escaping a verbatim drive prefix would turn its question mark into a glob.
+    #[cfg(windows)]
+    let base = dunce::simplified(base);
+    let Some(base) = base.to_str() else {
         return;
     };
     // A store user ID denotes a single profile directory.

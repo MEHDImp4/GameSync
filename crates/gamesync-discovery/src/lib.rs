@@ -166,10 +166,9 @@ mod tests {
 
         let games = steam::find(&[temp.path().to_owned()]);
         let discovered = complete_discovery(games.clone(), None).unwrap();
-        assert_eq!(
-            discovered[0].candidates,
-            vec![saves.canonicalize().unwrap()]
-        );
+        let candidates = &discovered[0].candidates;
+        assert_eq!(candidates.len(), 1);
+        assert!(same_file::is_same_file(&candidates[0], &saves).unwrap());
 
         let local = temp.path().join("ludusavi.yaml");
         fs::write(&local, "{}").unwrap();
