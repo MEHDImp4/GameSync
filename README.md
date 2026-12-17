@@ -14,6 +14,15 @@ Jouez sur Windows ou Linux, retrouvez votre progression sur vos autres machines 
 
 > **Projet expérimental** — Le client et le serveur sont en cours de développement. Les tests graphiques ont été exécutés sous Linux et le serveur testé avec Docker ; la validation native sur Windows et le déploiement sur Unraid restent à effectuer. Commencez avec des sauvegardes fictives et gardez une copie indépendante de vos données.
 
+## En un coup d’œil
+
+| Composant | Technologie / fonction |
+| --- | --- |
+| Client desktop | Tauri, React et TypeScript |
+| Serveur et bibliothèques | Rust |
+| Déploiement | Docker, avec guide Unraid |
+| État | Expérimental ; validation native Windows et déploiement Unraid à compléter |
+
 ## 🕹️ Une partie, plusieurs machines
 
 Un jeu installé sur votre PC fixe et sur votre portable ? GameSync vous aide à retrouver vos sauvegardes sur les deux. Choisissez les dossiers à suivre, connectez vos appareils à votre serveur et lancez une synchronisation, manuellement ou en arrière-plan.
@@ -106,3 +115,7 @@ git push origin v1.2.3
 GameSync est distribué sous [licence MIT](LICENSE).
 
 Le catalogue embarqué provient du [commit Ludusavi 4ada947](https://github.com/mtkennerly/ludusavi-manifest/blob/4ada947275ec896c5a15b141fd56843c713ad391/data/manifest.yaml) et est distribué avec sa [licence MIT](crates/gamesync-discovery/data/LICENSE-Ludusavi). Un manifeste personnalisé sélectionné dans le client est prioritaire, suivi du fichier ludusavi.yaml dans les données du client. Pour actualiser la copie embarquée, compresser le manifeste du commit choisi avec gzip -n, remplacer la copie dans crates/gamesync-discovery/data et mettre à jour la référence.
+
+---
+
+[Portfolio du développeur](https://github.com/MEHDImp4) · [Issues](https://github.com/MEHDImp4/GameSync/issues) · [Actions](https://github.com/MEHDImp4/GameSync/actions)
